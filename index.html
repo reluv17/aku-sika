@@ -185,7 +185,22 @@
 <!-- GIFT OVERLAY -->
 <div class="gift-overlay" id="giftOverlay">
   <p class="gift-reveal-text">Happy Birthday<br>Aku Sika.</p>
-  <button class="gift-close" onclick="closeGift()">Close</button>
+  <div id="voicePlayer" style="margin:2rem auto 0;width:100%;max-width:300px;opacity:0;transition:opacity 0.6s ease 1.2s;">
+    <div style="display:flex;align-items:center;gap:14px;margin-bottom:0.6rem;">
+      <div id="voiceBtn" onclick="toggleVoice()" style="width:48px;height:48px;border-radius:50%;border:1px solid rgba(193,125,60,0.6);display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;">
+        <svg id="vPlayIcon" width="16" height="16" viewBox="0 0 16 16" fill="none"><polygon points="5,3 13,8 5,13" fill="#C17D3C"/></svg>
+        <svg id="vPauseIcon" width="16" height="16" viewBox="0 0 16 16" fill="none" style="display:none"><rect x="3" y="3" width="3" height="10" rx="1" fill="#C17D3C"/><rect x="10" y="3" width="3" height="10" rx="1" fill="#C17D3C"/></svg>
+      </div>
+      <div style="flex:1;">
+        <div style="height:2px;background:rgba(193,125,60,0.15);border-radius:2px;position:relative;" id="voiceTrack">
+          <div id="voiceProgress" style="height:2px;width:0%;background:#C17D3C;border-radius:2px;"></div>
+          <div id="voiceDot" style="position:absolute;top:50%;left:0%;transform:translate(-50%,-50%);width:8px;height:8px;border-radius:50%;background:#C17D3C;"></div>
+        </div>
+        <p style="font-size:10px;letter-spacing:0.25em;text-transform:uppercase;color:rgba(193,125,60,0.45);margin-top:8px;font-family:Helvetica,sans-serif;font-weight:300;">A message from Alva</p>
+      </div>
+    </div>
+  </div>
+  <button class="gift-close" onclick="closeGift()" style="margin-top:1.5rem;">Close</button>
 </div>
 
 <!-- HERO -->
@@ -222,8 +237,7 @@
   </div>
   <div class="dreams-grid" id="dreamsGrid"></div>
   <div class="btn-row">
-    <button class="btn" id="saveBtn">Save my list</button>
-    <button class="btn secondary" id="copyBtn">Copy &amp; send to Alva</button>
+    <button class="btn" id="sendBtn">Send to Alva</button>
   </div>
   <p class="save-msg" id="saveMsg"></p>
 </section>
@@ -251,6 +265,7 @@
 </div>
 
 <audio id="vinylAudio" src="song.mp3" preload="none"></audio>
+<audio id="voiceAudio" src="voice.m4a" preload="none"></audio>
 
 <script>
 (function() {
@@ -284,10 +299,47 @@
     var overlay = document.getElementById('giftOverlay');
     overlay.classList.add('open');
     document.getElementById('giftWrap').style.display = 'none';
+    setTimeout(function() {
+      document.getElementById('voicePlayer').style.opacity = '1';
+    }, 1200);
   };
   window.closeGift = function() {
     document.getElementById('giftOverlay').classList.remove('open');
+    var va = document.getElementById('voiceAudio');
+    va.pause(); va.currentTime = 0;
+    document.getElementById('vPlayIcon').style.display = 'block';
+    document.getElementById('vPauseIcon').style.display = 'none';
+    document.getElementById('voiceProgress').style.width = '0%';
+    document.getElementById('voiceDot').style.left = '0%';
+    voicePlaying = false;
   };
+  var voicePlaying = false;
+  var voiceAudio = document.getElementById('voiceAudio');
+  window.toggleVoice = function() {
+    if (!voicePlaying) {
+      voiceAudio.play().catch(function(){});
+      voicePlaying = true;
+      document.getElementById('vPlayIcon').style.display = 'none';
+      document.getElementById('vPauseIcon').style.display = 'block';
+    } else {
+      voiceAudio.pause();
+      voicePlaying = false;
+      document.getElementById('vPlayIcon').style.display = 'block';
+      document.getElementById('vPauseIcon').style.display = 'none';
+    }
+  };
+  voiceAudio.addEventListener('timeupdate', function() {
+    if (voiceAudio.duration) {
+      var pct = (voiceAudio.currentTime / voiceAudio.duration) * 100;
+      document.getElementById('voiceProgress').style.width = pct + '%';
+      document.getElementById('voiceDot').style.left = pct + '%';
+    }
+  });
+  voiceAudio.addEventListener('ended', function() {
+    voicePlaying = false;
+    document.getElementById('vPlayIcon').style.display = 'block';
+    document.getElementById('vPauseIcon').style.display = 'none';
+  });
 
   /* ── VINYL ── */
   var audio = document.getElementById('vinylAudio');
@@ -373,32 +425,27 @@
     return dreams;
   }
 
-  document.getElementById('saveBtn').addEventListener('click', function() {
-    try { localStorage.setItem('aku_dreams', JSON.stringify(getDreams())); } catch(e) {}
-    showMsg('Saved \u2726');
-  });
-
-  document.getElementById('copyBtn').addEventListener('click', function() {
+  document.getElementById('sendBtn').addEventListener('click', function() {
     var dreams = getDreams();
-    var lines = ['Aku Sika\'s 26 Things for 26\n'];
+    var lines = [];
     for (var i = 1; i <= 26; i++) {
-      lines.push(i + '. ' + (dreams[i] || '\u2014'));
+      lines.push(i + '. ' + (dreams[i] || '—'));
     }
-    var text = lines.join('\n');
-    try {
-      navigator.clipboard.writeText(text).then(function() {
-        showMsg('Copied! Paste it to Alva \u2726');
-      });
-    } catch(e) {
-      var ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.cssText = 'position:fixed;opacity:0';
-      document.body.appendChild(ta);
-      ta.select();
-      try { document.execCommand('copy'); } catch(e2) {}
-      document.body.removeChild(ta);
-      showMsg('Copied! Paste it to Alva \u2726');
-    }
+    var body = lines.join('\n');
+    showMsg('Sending... \u2726');
+    fetch('https://formspree.io/f/mvzdqbav', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify({ subject: 'Aku Sika\'s 26 Things for 26', message: body })
+    }).then(function(r) {
+      if (r.ok) {
+        showMsg('Sent to Alva \u2726');
+      } else {
+        showMsg('Something went wrong. Try again.');
+      }
+    }).catch(function() {
+      showMsg('Something went wrong. Try again.');
+    });
   });
 
   /* ── FADE IN ── */
